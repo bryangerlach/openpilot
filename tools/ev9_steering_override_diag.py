@@ -482,9 +482,19 @@ def summarize(samples: list[Sample], car_info: dict) -> None:
   fault_after_grip = [ep for ep in faults if any(
     s.pressed or abs(s.torque) >= 180 for s in samples if ep.start - 0.5 <= s.t < ep.start)]
   if clip_hands_off and sum(1 for c in clip_hands_off if c > 2.5) > max(10, len(clip_hands_off) * 0.01):
-    print("* desired-vs-sent angle is being clipped by >2.5 deg for >1% of hands-off latActive frames. "
-          "Check the learned-vs-static steerRatio mismatch above: controlsd uses the learned ratio, "
-          "the carcontroller/panda use CarParams.steerRatio.")
+    sr_static = float(car_info.get("steer_ratio") or 0.0)
+    sr_learned = car_info.get("vp_sr_last")
+    sr_mismatch = bool(sr_static > 0 and sr_learned is not None and
+                       abs(float(sr_learned) - sr_static) / sr_static > 0.03)
+    if sr_mismatch:
+      print("* desired-vs-sent angle is being clipped by >2.5 deg for >1% of hands-off latActive frames. "
+            "Check the learned-vs-static steerRatio mismatch above: controlsd uses the learned ratio, "
+            "the carcontroller/panda use CarParams.steerRatio.")
+    else:
+      print("* desired-vs-sent angle is being clipped by >2.5 deg for >1% of hands-off latActive frames, but "
+            "the learned/static steerRatio now agree. This is the lateral jerk/rate limiter or the planner "
+            "(low-speed tight turns), not the vehicle-model mismatch. controlsd clip_curvature uses 5.0 m/s^3 "
+            "while the angle carcontroller/panda use 3.6 m/s^3; if steerSaturated fires hands-off, align them.")
   if stiff:
     print(f"* {len(stiff)} override episode(s) start with gain >= 0.4: the MDPS is being told to hold "
           f"hard while the driver pulls.  Lower the gain ceiling and/or speed up the down-ramp.")
